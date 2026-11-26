@@ -66,8 +66,8 @@ updateHubLogo();
         }
 
         let SEGMENTS = buildBalancedRandomSegments();
-        const NUM_SEGMENTS = SEGMENTS.length;
-        const ARC_ANGLE = (2 * Math.PI) / NUM_SEGMENTS;
+        let NUM_SEGMENTS = SEGMENTS.length;
+        let ARC_ANGLE = (2 * Math.PI) / NUM_SEGMENTS;
 
         // Références DOM
         const wheelContainer = document.getElementById('wheelContainer');
@@ -345,18 +345,32 @@ updateHubLogo();
                 const challenge = await response.json();
                 if (!response.ok) throw new Error(challenge.error || 'Impossible de lancer le tirage.');
 
+                if (
+                    !Array.isArray(challenge.segments) ||
+                    challenge.segments.length < 2 ||
+                    !Number.isInteger(challenge.targetIndex) ||
+                    challenge.targetIndex < 0 ||
+                    challenge.targetIndex >= challenge.segments.length
+                ) {
+                    throw new Error("Le serveur a renvoyé un numéro de case invalide. Relancez le tirage.");
+                }
+
                 activeSpinChallenge = challenge;
                 SEGMENTS = challenge.segments;
+                NUM_SEGMENTS = SEGMENTS.length;
+                ARC_ANGLE = (2 * Math.PI) / NUM_SEGMENTS;
                 resizeAndDrawWheel();
 
                 const startRotation = currentRotation;
-                const extraSpins = (5 + Math.random() * 2) * 2 * Math.PI;
+                // Ajouter uniquement des tours entiers préserve exactement la case choisie par le serveur.
+                const extraSpins = (5 + Math.floor(Math.random() * 3)) * 2 * Math.PI;
                 const desiredRotation = ((2 * Math.PI - (challenge.targetIndex + 0.5) * ARC_ANGLE) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
                 const currentNormalized = ((startRotation % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
                 const alignmentOffset = (desiredRotation - currentNormalized + 2 * Math.PI) % (2 * Math.PI);
                 const targetRotation = startRotation + extraSpins + alignmentOffset;
 
-                const duration = 4200 + Math.random() * 600;
+                // Le serveur exige 4,5 s minimum avant de valider le tirage.
+                const duration = 5200 + Math.random() * 600;
                 const startTime = performance.now();
 
                 // Décélération progressive : évite l'impression que la roue se bloque en fin de course.
