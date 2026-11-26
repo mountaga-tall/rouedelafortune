@@ -2,8 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { ensureSchema, getSql } from "../lib/server/db.js";
 import { getCustomerId } from "../lib/server/auth.js";
 import { json, methodNotAllowed, originAllowed, readJson } from "../lib/server/http.js";
-
-const MIN_SPINS_BETWEEN_PRIZES = 50;
+import { MIN_SPINS_BETWEEN_PRIZES } from "../lib/server/game-config.js";
 
 const WINNING_PRIZES = [
   { label: "Un plat de frites", wheelLabel: "Plat de frites", isWin: true, icon: "🍟", bg: "#d97706", text: "#ffffff" },
@@ -98,7 +97,7 @@ export default async function handler(req, res) {
       `;
 
       const challengeId = randomUUID();
-      // Le compteur est global à tous les clients. À 50, un seul lot est réservé.
+      // Le compteur est global à tous les clients. Un seul lot est réservé à chaque palier de 25 tours.
       // Si le joueur abandonne, le lot reste disponible après expiration de sa réservation.
       const stateRows = await sql`
         UPDATE game_state
