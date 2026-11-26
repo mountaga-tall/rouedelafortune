@@ -1,6 +1,7 @@
 import { ensureSchema, getSql } from "../../lib/server/db.js";
 import { isAdmin } from "../../lib/server/auth.js";
 import { json, methodNotAllowed } from "../../lib/server/http.js";
+import { MIN_SPINS_BETWEEN_PRIZES } from "../../lib/server/game-config.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return methodNotAllowed(res, ["GET"]);
@@ -66,7 +67,7 @@ export default async function handler(req, res) {
       prizePending: Boolean(gameState.prize_pending),
       spinsUntilNextPrize: gameState.prize_pending
         ? 0
-        : Math.max(0, 50 - spinsSinceLastWin)
+        : Math.max(0, MIN_SPINS_BETWEEN_PRIZES - spinsSinceLastWin)
     };
 
     const recentSpins = await sql`
