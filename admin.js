@@ -103,7 +103,7 @@ async function loadDashboard() {
     document.getElementById("totalWins").textContent = data.totals?.wins ?? 0;
     document.getElementById("spinsUntilNextPrize").textContent = data.game?.prizePending
       ? "Lot réservé"
-      : `${data.game?.spinsUntilNextPrize ?? 50} tours`;
+      : `${data.game?.spinsUntilNextPrize ?? 25} tours`;
     renderCustomers(latestCustomers);
     renderSpins(data.recentSpins || []);
     document.getElementById("truncatedNotice").hidden = !data.truncated;
