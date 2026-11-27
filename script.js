@@ -796,6 +796,11 @@ updateHubLogo();
         const receiptPreviewPanel = document.getElementById('receiptPreviewPanel');
         const receiptPreview = document.getElementById('receiptPreview');
         const receiptFileInfo = document.getElementById('receiptFileInfo');
+        const receiptOcrPanel = document.getElementById('receiptOcrPanel');
+        const receiptOcrStatus = document.getElementById('receiptOcrStatus');
+        const receiptOcrTicket = document.getElementById('receiptOcrTicket');
+        const receiptOcrAmount = document.getElementById('receiptOcrAmount');
+        const receiptOcrDate = document.getElementById('receiptOcrDate');
         const receiptRemoveButton = document.getElementById('receiptRemoveButton');
         const receiptPendingNotice = document.getElementById('receiptPendingNotice');
         const receiptPendingMessage = document.getElementById('receiptPendingMessage');
@@ -833,6 +838,11 @@ updateHubLogo();
             selectedReceiptPreviewUrl = null;
             receiptPreview.removeAttribute('src');
             receiptPreviewPanel.hidden = true;
+            receiptOcrPanel.hidden = true;
+            receiptOcrStatus.textContent = '';
+            receiptOcrTicket.textContent = '—';
+            receiptOcrAmount.textContent = '—';
+            receiptOcrDate.textContent = '—';
             receiptFileInfo.textContent = '';
             receiptCameraInput.value = '';
             receiptUploadInput.value = '';
@@ -907,7 +917,43 @@ updateHubLogo();
                 receiptPreview.src = selectedReceiptPreviewUrl;
                 receiptPreviewPanel.hidden = false;
                 receiptFileInfo.textContent = `Photo prête · ${(prepared.size / 1024).toFixed(0)} Ko`;
-                setRegistrationStatus("Photo ajoutée. Vérifiez que le numéro, le montant et la date sont lisibles.", true);
+                receiptOcrPanel.hidden = false;
+                receiptOcrStatus.textContent = "Lecture du numéro, du montant et de la date en cours…";
+                try {
+                    await receiptPreview.decode();
+                    const { recognizeReceiptImage } = await import("./receipt-ocr.js");
+                    const scan = await recognizeReceiptImage(receiptPreview);
+                    const detectedTicket = scan.ticketNumber || null;
+                    const typedTicket = receiptTicketNumber.value.trim();
+                    if (detectedTicket && !typedTicket) receiptTicketNumber.value = detectedTicket;
+                    const normalize = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+                    const ticketMismatch = Boolean(detectedTicket && typedTicket && normalize(detectedTicket) !== normalize(typedTicket));
+                    receiptOcrTicket.textContent = detectedTicket
+                        ? detectedTicket + (ticketMismatch ? " · différent du numéro saisi" : "")
+                        : "Non détecté — saisie manuelle nécessaire";
+                    receiptOcrAmount.textContent = scan.amountCfa == null
+                        ? "Non détecté"
+                        : scan.amountCfa.toLocaleString("fr-FR") + " F CFA" +
+                          (scan.amountCfa < 4000 ? " · inférieur au minimum" : " · minimum atteint");
+                    receiptOcrDate.textContent = scan.date || "Non détectée";
+                    const confidenceLabel = "Fiabilité indicative : " + scan.confidence + " %.";
+                    const warnings = [];
+                    if (ticketMismatch) warnings.push("Le numéro lu diffère du numéro saisi.");
+                    if (scan.amountCfa != null && scan.amountCfa < 4000) warnings.push("Le montant lu est inférieur à 4 000 F CFA.");
+                    if (scan.amountCfa == null) warnings.push("Le montant n'a pas pu être lu.");
+                    if (!scan.date) warnings.push("La date n'a pas pu être lue.");
+                    if (scan.confidence < 45) warnings.push("La lecture est incertaine.");
+                    receiptOcrStatus.textContent = warnings.length
+                        ? confidenceLabel + " " + warnings.join(" ")
+                        : confidenceLabel + " Vérifiez les champs avant l'envoi.";
+                } catch (ocrError) {
+                    console.warn("Lecture OCR du reçu impossible:", ocrError?.message || ocrError);
+                    receiptOcrStatus.textContent = "Lecture automatique indisponible. Saisissez le numéro manuellement ; le reçu sera contrôlé par l'équipe.";
+                    receiptOcrTicket.textContent = "Non détecté";
+                    receiptOcrAmount.textContent = "Non détecté";
+                    receiptOcrDate.textContent = "Non détectée";
+                }
+                setRegistrationStatus("Photo ajoutée. Vérifiez le numéro détecté, le montant et la date avant l'envoi.", true);
             } catch (error) {
                 clearReceiptSelection();
                 setRegistrationStatus(error.message || "Impossible de préparer cette photo.");
