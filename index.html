@@ -46,9 +46,35 @@
                     </label>
                 </div>
 
+                <section class="receipt-upload" aria-labelledby="receiptUploadTitle">
+                    <div>
+                        <strong id="receiptUploadTitle">Photo du reçu d'achat <span aria-hidden="true">*</span></strong>
+                        <p>Le reçu doit être lisible et montrer la date ainsi qu'un total d'au moins <strong>4 000 F CFA</strong>.</p>
+                    </div>
+                    <label class="registration-field receipt-ticket-field">
+                        <span>Numéro de ticket (unique)</span>
+                        <input id="receiptTicketNumber" name="receiptTicketNumber" type="text" inputmode="text" autocomplete="off" maxlength="40" placeholder="Ex. : 001234567" required>
+                        <small>Chaque numéro de ticket ne peut être utilisé qu'une seule fois.</small>
+                    </label>
+                    <div class="receipt-upload-actions">
+                        <button id="receiptCameraButton" class="receipt-upload-button" type="button">📷 Prendre une photo</button>
+                        <button id="receiptUploadButton" class="receipt-upload-button receipt-upload-secondary" type="button">🖼️ Choisir une photo</button>
+                    </div>
+                    <input id="receiptCameraInput" type="file" accept="image/*" capture="environment" hidden>
+                    <input id="receiptUploadInput" type="file" accept="image/*" hidden>
+                    <div id="receiptPreviewPanel" class="receipt-preview-panel" hidden>
+                        <img id="receiptPreview" alt="Aperçu du reçu d'achat">
+                        <div class="receipt-preview-footer">
+                            <span id="receiptFileInfo"></span>
+                            <button id="receiptRemoveButton" type="button">Changer la photo</button>
+                        </div>
+                    </div>
+                    <p class="receipt-upload-note">Un même numéro de ticket ne peut donner droit qu'à un seul tour. L'équipe vérifie le montant, la date et la photo avant de débloquer la roue.</p>
+                </section>
+
                 <label class="registration-consent">
                     <input id="privacyConsent" name="privacyConsent" type="checkbox" required>
-                    <span>J'accepte que EL PATRÓN utilise mes coordonnées pour gérer mon accès au jeu, enregistrer mes participations et valider mes éventuels cadeaux. J'ai lu la <a href="./privacy.html" target="_blank" rel="noopener">notice de confidentialité</a>.</span>
+                    <span>J'accepte que EL PATRÓN utilise mes coordonnées, le numéro de ticket et la photo du reçu pour vérifier mon achat, gérer mon accès au jeu et valider mes éventuels cadeaux. J'ai lu la <a href="./privacy.html" target="_blank" rel="noopener">notice de confidentialité</a>.</span>
                 </label>
 
                 <label class="registration-consent registration-consent-optional">
@@ -65,7 +91,11 @@
                     <span>🎯</span> Accéder à la roue
                 </button>
             </form>
-            <p class="registration-footnote">Vos coordonnées ne sont pas affichées aux autres joueurs.</p>
+            <div id="receiptPendingNotice" class="receipt-pending" hidden>
+                <p id="receiptPendingMessage" role="status" aria-live="polite"></p>
+                <button id="refreshAccessButton" type="button">Actualiser la validation</button>
+            </div>
+            <p class="registration-footnote">Vos coordonnées et votre reçu ne sont visibles que par l'équipe autorisée EL PATRÓN.</p>
         </div>
     </section>
 
