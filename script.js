@@ -820,7 +820,13 @@ updateHubLogo();
             }
         });
 
-        initializePlayerAccess();
+        const isLoaderEmbed = new URLSearchParams(window.location.search).get("embed") === "loader";
+        if (isLoaderEmbed) {
+            playerRegistered = true;
+            registrationGate.classList.add("is-hidden");
+        } else {
+            initializePlayerAccess();
+        }
 
         // Observation automatique des dimensions pour un rendu toujours net
         const wheelObserver = new ResizeObserver(() => {
