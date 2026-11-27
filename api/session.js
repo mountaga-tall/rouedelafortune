@@ -11,20 +11,20 @@ export default async function handler(req, res) {
     await ensureSchema();
     const sql = getSql();
 
-    await sql\`
+    await sql`
       UPDATE customer_receipts
       SET status = 'approved', reserved_challenge_id = NULL, reserved_until = NULL
-      WHERE customer_id = \${customerId}::uuid
+      WHERE customer_id = ${customerId}::uuid
         AND status = 'reserved' AND reserved_until <= NOW()
-    \`;
-    await sql\`
+    `;
+    await sql`
       UPDATE spin_challenges
       SET completed_at = NOW()
-      WHERE customer_id = \${customerId}::uuid
+      WHERE customer_id = ${customerId}::uuid
         AND completed_at IS NULL AND expires_at <= NOW()
-    \`;
+    `;
 
-    const rows = await sql\`
+    const rows = await sql`
       SELECT c.first_name, c.last_name, c.phone, c.email,
         (SELECT COUNT(*)::int FROM customer_receipts r
           WHERE r.customer_id = c.id AND r.status = 'approved') AS approved_receipts,
@@ -34,8 +34,8 @@ export default async function handler(req, res) {
           WHERE r.customer_id = c.id AND r.status = 'reserved') AS reserved_receipts,
         (SELECT COUNT(*)::int FROM customer_receipts r
           WHERE r.customer_id = c.id AND r.status = 'rejected') AS rejected_receipts
-      FROM customers c WHERE c.id = \${customerId}::uuid LIMIT 1
-    \`;
+      FROM customers c WHERE c.id = ${customerId}::uuid LIMIT 1
+    `;
     if (!rows.length) return json(res, 401, { authenticated: false });
 
     return json(res, 200, {
