@@ -370,7 +370,11 @@ updateHubLogo();
                     body: JSON.stringify({ action: 'start' })
                 });
                 const challenge = await response.json();
-                if (!response.ok) throw new Error(challenge.error || 'Impossible de lancer le tirage.');
+                if (!response.ok) {
+                    const error = new Error(challenge.error || 'Impossible de lancer le tirage.');
+                    error.status = response.status;
+                    throw error;
+                }
 
                 if (
                     !Array.isArray(challenge.segments) ||
@@ -475,6 +479,10 @@ updateHubLogo();
                 spinCenterBtn.classList.add('hub-pulse');
                 const status = document.getElementById('gameStatus');
                 if (status) status.textContent = error.message || "Le jeu est momentanément indisponible.";
+                if (error.status === 401 || error.status === 403) {
+                    playerRegistered = false;
+                    await initializePlayerAccess();
+                }
             }
         }
 
@@ -780,32 +788,189 @@ updateHubLogo();
         const registrationSubmit = document.getElementById('registrationSubmit');
         const registrationStatus = document.getElementById('registrationStatus');
         const playerWelcome = document.getElementById('playerWelcome');
+        const receiptCameraButton = document.getElementById('receiptCameraButton');
+        const receiptUploadButton = document.getElementById('receiptUploadButton');
+        const receiptCameraInput = document.getElementById('receiptCameraInput');
+        const receiptUploadInput = document.getElementById('receiptUploadInput');
+        const receiptTicketNumber = document.getElementById('receiptTicketNumber');
+        const receiptPreviewPanel = document.getElementById('receiptPreviewPanel');
+        const receiptPreview = document.getElementById('receiptPreview');
+        const receiptFileInfo = document.getElementById('receiptFileInfo');
+        const receiptRemoveButton = document.getElementById('receiptRemoveButton');
+        const receiptPendingNotice = document.getElementById('receiptPendingNotice');
+        const receiptPendingMessage = document.getElementById('receiptPendingMessage');
+        const refreshAccessButton = document.getElementById('refreshAccessButton');
+
+        let selectedReceiptDataUrl = null;
+        let selectedReceiptPreviewUrl = null;
 
         function setRegistrationStatus(message, success = false) {
-            registrationStatus.textContent = message;
+            registrationStatus.textContent = message || '';
             registrationStatus.classList.toggle('is-success', success);
+        }
+
+        function showPendingReceipt(message) {
+            registrationForm.hidden = true;
+            receiptPendingNotice.hidden = false;
+            receiptPendingMessage.textContent = message;
+        }
+
+        function showReceiptForm(message = '') {
+            registrationForm.hidden = false;
+            receiptPendingNotice.hidden = true;
+            if (message) setRegistrationStatus(message);
         }
 
         function unlockGame(firstName) {
             playerRegistered = true;
             registrationGate.classList.add('is-hidden');
-            playerWelcome.textContent = firstName ? `Bienvenue, ${firstName} !` : '';
+            playerWelcome.textContent = firstName ? \`Bienvenue, \${firstName} !\` : '';
         }
+
+        function clearReceiptSelection() {
+            selectedReceiptDataUrl = null;
+            if (selectedReceiptPreviewUrl) URL.revokeObjectURL(selectedReceiptPreviewUrl);
+            selectedReceiptPreviewUrl = null;
+            receiptPreview.removeAttribute('src');
+            receiptPreviewPanel.hidden = true;
+            receiptFileInfo.textContent = '';
+            receiptCameraInput.value = '';
+            receiptUploadInput.value = '';
+        }
+
+        function readAsDataUrl(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error("Impossible de lire la photo. Réessayez."));
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        async function prepareReceiptImage(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                throw new Error("Choisissez une photo de votre reçu.");
+            }
+            if (file.size > 12 * 1024 * 1024) {
+                throw new Error("La photo originale est trop volumineuse. Choisissez une image de moins de 12 Mo.");
+            }
+
+            const originalUrl = URL.createObjectURL(file);
+            try {
+                const image = new Image();
+                image.src = originalUrl;
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = () => reject(new Error("Cette image ne peut pas être ouverte. Essayez une photo JPEG, PNG ou WebP."));
+                });
+
+                const maxSide = 1600;
+                const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+                const width = Math.max(1, Math.round(image.naturalWidth * scale));
+                const height = Math.max(1, Math.round(image.naturalHeight * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext('2d');
+                if (!context) throw new Error("Impossible de préparer la photo sur cet appareil.");
+                context.fillStyle = '#ffffff';
+                context.fillRect(0, 0, width, height);
+                context.drawImage(image, 0, 0, width, height);
+
+                const compressed = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+                if (!compressed) throw new Error("La compression de la photo a échoué.");
+                if (compressed.size > 1_800_000) {
+                    throw new Error("La photo reste trop volumineuse. Reprenez le reçu de plus près, avec moins d'arrière-plan.");
+                }
+
+                return {
+                    dataUrl: await readAsDataUrl(compressed),
+                    previewUrl: URL.createObjectURL(compressed),
+                    size: compressed.size
+                };
+            } finally {
+                URL.revokeObjectURL(originalUrl);
+            }
+        }
+
+        async function handleReceiptFile(file) {
+            if (!file) return;
+            clearReceiptSelection();
+            setRegistrationStatus("Préparation de la photo…");
+            receiptCameraButton.disabled = true;
+            receiptUploadButton.disabled = true;
+            registrationSubmit.disabled = true;
+            try {
+                const prepared = await prepareReceiptImage(file);
+                selectedReceiptDataUrl = prepared.dataUrl;
+                selectedReceiptPreviewUrl = prepared.previewUrl;
+                receiptPreview.src = selectedReceiptPreviewUrl;
+                receiptPreviewPanel.hidden = false;
+                receiptFileInfo.textContent = \`Photo prête · \${(prepared.size / 1024).toFixed(0)} Ko\`;
+                setRegistrationStatus("Photo ajoutée. Vérifiez que le numéro, le montant et la date sont lisibles.", true);
+            } catch (error) {
+                clearReceiptSelection();
+                setRegistrationStatus(error.message || "Impossible de préparer cette photo.");
+            } finally {
+                receiptCameraButton.disabled = false;
+                receiptUploadButton.disabled = false;
+                registrationSubmit.disabled = false;
+            }
+        }
+
+        receiptCameraButton.addEventListener('click', () => receiptCameraInput.click());
+        receiptUploadButton.addEventListener('click', () => receiptUploadInput.click());
+        receiptCameraInput.addEventListener('change', () => handleReceiptFile(receiptCameraInput.files?.[0]));
+        receiptUploadInput.addEventListener('change', () => handleReceiptFile(receiptUploadInput.files?.[0]));
+        receiptRemoveButton.addEventListener('click', () => {
+            clearReceiptSelection();
+            setRegistrationStatus("Ajoutez une photo lisible du reçu pour continuer.");
+        });
+        refreshAccessButton.addEventListener('click', initializePlayerAccess);
 
         async function initializePlayerAccess() {
             try {
                 const response = await fetch('/api/session', { credentials: 'same-origin', cache: 'no-store' });
                 if (response.ok) {
                     const session = await response.json();
-                    if (session.authenticated) {
+                    if (session.authenticated && session.canPlay) {
                         unlockGame(session.firstName);
                         return;
                     }
+
+                    playerRegistered = false;
+                    registrationGate.classList.remove('is-hidden');
+                    if (session.authenticated) {
+                        document.getElementById('playerFirstName').value ||= session.firstName || '';
+                        document.getElementById('playerLastName').value ||= session.lastName || '';
+                        document.getElementById('playerPhone').value ||= session.phone || '';
+                        document.getElementById('playerEmail').value ||= session.email || '';
+                    }
+
+                    if (session.authenticated && Number(session.pendingReceipts || 0) > 0) {
+                        const reserved = Number(session.reservedReceipts || 0) > 0;
+                        showPendingReceipt(
+                            reserved
+                                ? "Un tour est déjà réservé avec votre reçu. S'il a été interrompu, actualisez après l'expiration de la réservation."
+                                : "Votre reçu a bien été reçu. L'équipe EL PATRÓN vérifie le numéro, le montant et la date. Votre tour sera débloqué après validation."
+                        );
+                        return;
+                    }
+
+                    showReceiptForm(
+                        Number(session.rejectedReceipts || 0) > 0
+                            ? "Le reçu précédent n'a pas été accepté. Vérifiez le numéro et envoyez une photo plus nette."
+                            : ""
+                    );
+                    return;
                 }
             } catch (error) {
                 console.warn('Vérification de session indisponible:', error);
             }
+
+            playerRegistered = false;
             registrationGate.classList.remove('is-hidden');
+            showReceiptForm();
         }
 
         registrationForm.addEventListener('submit', async (event) => {
@@ -813,19 +978,29 @@ updateHubLogo();
             setRegistrationStatus('');
             if (!registrationForm.reportValidity()) return;
 
+            if (!selectedReceiptDataUrl) {
+                setRegistrationStatus("Ajoutez obligatoirement une photo du reçu d'achat.");
+                receiptCameraButton.focus();
+                return;
+            }
+
             const formData = new FormData(registrationForm);
             const payload = {
                 firstName: formData.get('firstName'),
                 lastName: formData.get('lastName'),
                 phone: formData.get('phone'),
                 email: formData.get('email'),
+                receiptTicketNumber: receiptTicketNumber.value,
                 privacyConsent: document.getElementById('privacyConsent').checked,
                 marketingConsent: document.getElementById('marketingConsent').checked,
-                website: formData.get('website')
+                website: formData.get('website'),
+                receiptDataUrl: selectedReceiptDataUrl
             };
 
             registrationSubmit.disabled = true;
-            registrationSubmit.innerHTML = '<span>⌛</span> Enregistrement...';
+            receiptCameraButton.disabled = true;
+            receiptUploadButton.disabled = true;
+            registrationSubmit.innerHTML = '<span>⌛</span> Envoi du reçu…';
             try {
                 const response = await fetch('/api/participants', {
                     method: 'POST',
@@ -834,14 +1009,17 @@ updateHubLogo();
                     body: JSON.stringify(payload)
                 });
                 const result = await response.json();
-                if (!response.ok) throw new Error(result.error || 'Inscription impossible.');
-                setRegistrationStatus(result.message || 'Inscription enregistrée.', true);
-                unlockGame(result.participant?.firstName || payload.firstName);
+                if (!response.ok) throw new Error(result.error || "Envoi du reçu impossible.");
+                clearReceiptSelection();
+                setRegistrationStatus(result.message || "Reçu envoyé pour vérification.", true);
+                showPendingReceipt(result.message || "Votre reçu est en attente de vérification par l'équipe EL PATRÓN.");
             } catch (error) {
                 setRegistrationStatus(error.message || 'Une erreur est survenue. Réessayez.');
             } finally {
                 registrationSubmit.disabled = false;
-                registrationSubmit.innerHTML = '<span>🎯</span> Accéder à la roue';
+                receiptCameraButton.disabled = false;
+                receiptUploadButton.disabled = false;
+                registrationSubmit.innerHTML = '<span>🎯</span> Envoyer le reçu';
             }
         });
 
