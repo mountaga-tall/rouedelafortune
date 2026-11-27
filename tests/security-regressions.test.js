@@ -12,12 +12,10 @@ function extractFunction(source, name) {
   assert.ok(start >= 0, "Could not find " + name);
   const lineStart = source.lastIndexOf("\n", start - 1) + 1;
   const indent = source.slice(lineStart, start);
-  const closePattern = new RegExp("\\n" + indent.replace(/[.*+?^$|()\\[\\]{}]/g, "\\\\$&") + "}");
-  const declaration = source.slice(start);
-  const open = declaration.indexOf("{");
-  const close = declaration.search(closePattern);
-  assert.ok(open >= 0 && close > open, "Could not extract " + name);
-  return vm.runInNewContext("(" + declaration.slice(0, close + closePattern.exec(declaration).index + 1) + ")");
+  const lines = source.slice(start).split("\n");
+  const closeLine = lines.findIndex((line, index) => index > 0 && line === indent + "}");
+  assert.ok(closeLine > 0, "Could not extract " + name);
+  return vm.runInNewContext("(" + lines.slice(0, closeLine + 1).join("\n") + ")");
 }
 
 test("malformed percent-encoded player and admin cookies are treated as unauthenticated", () => {
