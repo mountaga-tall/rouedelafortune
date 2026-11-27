@@ -80,12 +80,18 @@ export default async function handler(req, res) {
         return json(res, 429, { error: "Patientez quelques secondes avant de relancer la roue." });
       }
 
-      // Ferme un ancien tirage inachevé de ce joueur et libère son éventuel lot réservé.
-      await sql`
+      // Ferme un ancien tirage et libère son reçu si le joueur l'a abandonné.
+      await sql\`
         WITH closed AS (
           UPDATE spin_challenges
           SET completed_at = NOW()
-          WHERE customer_id = ${customerId}::uuid AND completed_at IS NULL
+          WHERE customer_id = \${customerId}::uuid AND completed_at IS NULL
+          RETURNING id, receipt_id
+        ),
+        released_receipts AS (
+          UPDATE customer_receipts
+          SET status = 'approved', reserved_challenge_id = NULL, reserved_until = NULL
+          WHERE id IN (SELECT receipt_id FROM closed) AND status = 'reserved'
           RETURNING id
         )
         UPDATE game_state
@@ -94,36 +100,61 @@ export default async function handler(req, res) {
             updated_at = NOW()
         WHERE id = 1
           AND pending_winning_challenge IN (SELECT id FROM closed)
-      `;
+      \`;
 
       const challengeId = randomUUID();
       // Le compteur est global à tous les clients. Un seul lot est réservé à chaque palier de 25 tours.
       // Si le joueur abandonne, le lot reste disponible après expiration de sa réservation.
-      const stateRows = await sql`
-        UPDATE game_state
-        SET total_spins = total_spins + 1,
-            spins_since_last_win = LEAST(spins_since_last_win + 1, ${MIN_SPINS_BETWEEN_PRIZES}),
-            pending_winning_challenge = CASE
-              WHEN spins_since_last_win >= ${MIN_SPINS_BETWEEN_PRIZES - 1}
-                AND (pending_winning_challenge IS NULL OR pending_winning_expires_at <= NOW())
-              THEN ${challengeId}::uuid
-              ELSE pending_winning_challenge
-            END,
-            pending_winning_expires_at = CASE
-              WHEN spins_since_last_win >= ${MIN_SPINS_BETWEEN_PRIZES - 1}
-                AND (pending_winning_challenge IS NULL OR pending_winning_expires_at <= NOW())
-              THEN NOW() + INTERVAL '5 minutes'
-              ELSE pending_winning_expires_at
-            END,
-            updated_at = NOW()
-        WHERE id = 1
-        RETURNING total_spins, spins_since_last_win, pending_winning_challenge
-      `;
-      if (!stateRows.length) throw new Error("Compteur global du jeu introuvable.");
+      // Réserve atomiquement un reçu approuvé avant d'incrémenter le compteur global.
+      const stateRows = await sql\`
+        WITH candidate AS (
+          SELECT id FROM customer_receipts
+          WHERE customer_id = \${customerId}::uuid AND status = 'approved'
+          ORDER BY reviewed_at ASC, submitted_at ASC
+          FOR UPDATE SKIP LOCKED
+          LIMIT 1
+        ),
+        reservation AS (
+          UPDATE customer_receipts r
+          SET status = 'reserved',
+              reserved_challenge_id = \${challengeId}::uuid,
+              reserved_until = NOW() + INTERVAL '5 minutes'
+          FROM candidate c
+          WHERE r.id = c.id
+          RETURNING r.id
+        ),
+        state_update AS (
+          UPDATE game_state
+          SET total_spins = total_spins + 1,
+              spins_since_last_win = LEAST(spins_since_last_win + 1, \${MIN_SPINS_BETWEEN_PRIZES}),
+              pending_winning_challenge = CASE
+                WHEN spins_since_last_win >= \${MIN_SPINS_BETWEEN_PRIZES - 1}
+                  AND (pending_winning_challenge IS NULL OR pending_winning_expires_at <= NOW())
+                THEN \${challengeId}::uuid
+                ELSE pending_winning_challenge
+              END,
+              pending_winning_expires_at = CASE
+                WHEN spins_since_last_win >= \${MIN_SPINS_BETWEEN_PRIZES - 1}
+                  AND (pending_winning_challenge IS NULL OR pending_winning_expires_at <= NOW())
+                THEN NOW() + INTERVAL '5 minutes'
+                ELSE pending_winning_expires_at
+              END,
+              updated_at = NOW()
+          WHERE id = 1 AND EXISTS (SELECT 1 FROM reservation)
+          RETURNING total_spins, spins_since_last_win, pending_winning_challenge
+        )
+        SELECT state_update.*, (SELECT id FROM reservation) AS receipt_id
+        FROM state_update
+      \`;
+      if (!stateRows.length) {
+        return json(res, 403, { error: "Un reçu d'achat validé d'au moins 4 000 F CFA est nécessaire pour jouer." });
+      }
 
       const state = stateRows[0];
+      const receiptId = state.receipt_id;
       const spinNumber = Number(state.total_spins);
       const isWinningTurn = String(state.pending_winning_challenge || "") === challengeId;
+
       const segments = buildSegments();
       const eligibleIndices = [];
       segments.forEach((segment, index) => {
@@ -136,26 +167,31 @@ export default async function handler(req, res) {
       try {
         inserted = await sql`
           INSERT INTO spin_challenges (
-            id, customer_id, segments, target_index, prize_label, prize_icon,
+            id, customer_id, receipt_id, segments, target_index, prize_label, prize_icon,
             is_win, spin_number
           )
           VALUES (
-            ${challengeId}::uuid, ${customerId}::uuid, ${JSON.stringify(segments)}::jsonb,
-            ${targetIndex}, ${selected.label}, ${selected.icon},
+            ${challengeId}::uuid, ${customerId}::uuid, ${receiptId}::uuid,
+            ${JSON.stringify(segments)}::jsonb, ${targetIndex}, ${selected.label}, ${selected.icon},
             ${isWinningTurn}, ${spinNumber}
           )
           RETURNING expires_at
         `;
       } catch (error) {
-        // Si la création échoue, libère immédiatement le lot réservé pour ne pas bloquer la roue.
+        await sql\`
+          UPDATE customer_receipts
+          SET status = 'approved', reserved_challenge_id = NULL, reserved_until = NULL
+          WHERE id = \${receiptId}::uuid AND status = 'reserved'
+            AND reserved_challenge_id = \${challengeId}::uuid
+        \`;
         if (isWinningTurn) {
-          await sql`
+          await sql\`
             UPDATE game_state
             SET pending_winning_challenge = NULL,
                 pending_winning_expires_at = NULL,
                 updated_at = NOW()
-            WHERE id = 1 AND pending_winning_challenge = ${challengeId}::uuid
-          `;
+            WHERE id = 1 AND pending_winning_challenge = \${challengeId}::uuid
+          \`;
         }
         throw error;
       }
@@ -180,35 +216,51 @@ export default async function handler(req, res) {
 
       const validationCode = makeValidationCode();
       // Le lot réservé est validé une seule fois, avec le compteur remis à zéro dans la même requête SQL.
-      const rows = await sql`
+      const rows = await sql\`
         WITH claimed AS (
           UPDATE spin_challenges
           SET completed_at = NOW()
-          WHERE id = ${challengeId}::uuid
-            AND customer_id = ${customerId}::uuid
+          WHERE id = \${challengeId}::uuid
+            AND customer_id = \${customerId}::uuid
             AND completed_at IS NULL
             AND expires_at > NOW()
             AND created_at <= NOW() - INTERVAL '4.5 seconds'
+            AND EXISTS (
+              SELECT 1 FROM customer_receipts r
+              WHERE r.id = spin_challenges.receipt_id
+                AND r.customer_id = \${customerId}::uuid
+                AND r.status = 'reserved'
+                AND r.reserved_challenge_id = \${challengeId}::uuid
+                AND r.reserved_until > NOW()
+            )
             AND (
               is_win = FALSE
               OR EXISTS (
                 SELECT 1 FROM game_state
-                WHERE id = 1
-                  AND pending_winning_challenge = ${challengeId}::uuid
+                WHERE id = 1 AND pending_winning_challenge = \${challengeId}::uuid
                   AND pending_winning_expires_at > NOW()
               )
             )
-          RETURNING customer_id, prize_label, prize_icon, is_win, target_index, spin_number
+          RETURNING customer_id, receipt_id, prize_label, prize_icon, is_win, target_index, spin_number
         ),
         inserted AS (
           INSERT INTO spins (
-            customer_id, prize_label, prize_icon, is_win, validation_code, spin_number
+            customer_id, receipt_id, prize_label, prize_icon, is_win, validation_code, spin_number
           )
-          SELECT customer_id, prize_label, prize_icon, is_win,
-                 CASE WHEN is_win THEN ${validationCode} ELSE NULL END,
+          SELECT customer_id, receipt_id, prize_label, prize_icon, is_win,
+                 CASE WHEN is_win THEN \${validationCode} ELSE NULL END,
                  spin_number
           FROM claimed
-          RETURNING id, played_at, prize_label, prize_icon, is_win, validation_code, spin_number
+          RETURNING id, receipt_id, played_at, prize_label, prize_icon, is_win, validation_code, spin_number
+        ),
+        consumed_receipts AS (
+          UPDATE customer_receipts r
+          SET status = 'used', consumed_at = NOW(),
+              reserved_challenge_id = NULL, reserved_until = NULL
+          FROM inserted i
+          WHERE r.id = i.receipt_id AND r.status = 'reserved'
+            AND r.reserved_challenge_id = \${challengeId}::uuid
+          RETURNING r.id
         ),
         released AS (
           UPDATE game_state
@@ -222,8 +274,7 @@ export default async function handler(req, res) {
         SELECT inserted.*, claimed.target_index
         FROM inserted
         INNER JOIN claimed ON claimed.spin_number = inserted.spin_number
-      `;
-
+      \`;
       if (!rows.length) {
         return json(res, 409, { error: "Ce tirage a expiré, a déjà été utilisé ou doit être relancé. Aucun cadeau n'a été validé." });
       }
