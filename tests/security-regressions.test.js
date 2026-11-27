@@ -8,9 +8,16 @@ const wheelSource = fs.readFileSync("script.js", "utf8");
 const adminSource = fs.readFileSync("admin.js", "utf8");
 
 function extractFunction(source, name) {
-  const match = source.match(new RegExp("function " + name + "\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n        \\}"));
-  assert.ok(match, "Could not find " + name);
-  return vm.runInNewContext("(" + match[0] + ")");
+  const start = source.indexOf("function " + name + "(");
+  assert.ok(start >= 0, "Could not find " + name);
+  const lineStart = source.lastIndexOf("\n", start - 1) + 1;
+  const indent = source.slice(lineStart, start);
+  const closePattern = new RegExp("\\n" + indent.replace(/[.*+?^$|()\\[\\]{}]/g, "\\\\$&") + "}");
+  const declaration = source.slice(start);
+  const open = declaration.indexOf("{");
+  const close = declaration.search(closePattern);
+  assert.ok(open >= 0 && close > open, "Could not extract " + name);
+  return vm.runInNewContext("(" + declaration.slice(0, close + closePattern.exec(declaration).index + 1) + ")");
 }
 
 test("malformed percent-encoded player and admin cookies are treated as unauthenticated", () => {
