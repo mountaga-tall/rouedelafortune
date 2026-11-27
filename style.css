@@ -834,3 +834,59 @@ main > div.mt-4 span:hover {
     body > main, .wheel-stage:not(.is-spinning) { animation: none !important; }
     body::before { display: none; }
 }
+
+
+/* Embedded wheel preview used by the EL PATRÓN website loader. */
+html.wheel-loader-embed,
+html.wheel-loader-embed body {
+    width: 100%;
+    height: 100%;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: transparent !important;
+}
+html.wheel-loader-embed body {
+    display: grid !important;
+    place-items: center !important;
+}
+html.wheel-loader-embed body > :not(main):not(script) {
+    display: none !important;
+}
+html.wheel-loader-embed body > main {
+    display: grid !important;
+    place-items: center !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+html.wheel-loader-embed body > main > :not(#wheelContainer) {
+    display: none !important;
+}
+html.wheel-loader-embed #wheelContainer {
+    width: min(76vw, 244px) !important;
+    height: min(76vw, 244px) !important;
+    max-width: 244px !important;
+    max-height: 244px !important;
+    margin: 0 !important;
+}
+html.wheel-loader-embed #wheelPointer,
+html.wheel-loader-embed #spinCenterBtn {
+    display: none !important;
+}
+html.wheel-loader-embed #wheelCanvas {
+    animation: wheelLoaderSpin 11s linear infinite !important;
+    cursor: default !important;
+    pointer-events: none !important;
+}
+@keyframes wheelLoaderSpin {
+    to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    html.wheel-loader-embed #wheelCanvas {
+        animation: none !important;
+    }
+}
