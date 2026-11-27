@@ -49,14 +49,14 @@ export default async function handler(req, res) {
 
     await ensureSchema();
     const sql = getSql();
-    const customerRows = await sql\`SELECT id FROM customers WHERE email = \${email} LIMIT 1\`;
+    const customerRows = await sql`SELECT id FROM customers WHERE email = ${email} LIMIT 1`;
     const knownCustomerId = customerRows[0]?.id || null;
-    const existingRows = await sql\`
+    const existingRows = await sql`
       SELECT id, customer_id, status, image_pathname
       FROM customer_receipts
-      WHERE ticket_number_normalized = \${ticket.normalized}
+      WHERE ticket_number_normalized = ${ticket.normalized}
       LIMIT 1
-    \`;
+    `;
     const existing = existingRows[0] || null;
 
     if (existing && (
@@ -66,24 +66,24 @@ export default async function handler(req, res) {
       return json(res, 409, { error: "Ce numéro de ticket a déjà été enregistré. Chaque ticket donne droit à un seul tour." });
     }
 
-    const duplicateImage = await sql\`
+    const duplicateImage = await sql`
       SELECT id FROM customer_receipts
-      WHERE image_sha256 = \${receipt.sha256}
-        AND (\${existing?.id || null}::uuid IS NULL OR id <> \${existing?.id || null}::uuid)
+      WHERE image_sha256 = ${receipt.sha256}
+        AND (${existing?.id || null}::uuid IS NULL OR id <> ${existing?.id || null}::uuid)
       LIMIT 1
-    \`;
+    `;
     if (duplicateImage.length) return json(res, 409, { error: "Cette photo de reçu a déjà été utilisée." });
 
-    const customers = await sql\`
+    const customers = await sql`
       INSERT INTO customers (
         first_name, last_name, phone, email, privacy_notice_version,
         privacy_consent_at, marketing_consent, marketing_consent_at,
         last_seen_at, updated_at
       )
       VALUES (
-        \${firstName}, \${lastName}, \${phone}, \${email}, \${PRIVACY_NOTICE_VERSION},
-        NOW(), \${marketingConsent},
-        CASE WHEN \${marketingConsent} THEN NOW() ELSE NULL END,
+        ${firstName}, ${lastName}, ${phone}, ${email}, ${PRIVACY_NOTICE_VERSION},
+        NOW(), ${marketingConsent},
+        CASE WHEN ${marketingConsent} THEN NOW() ELSE NULL END,
         NOW(), NOW()
       )
       ON CONFLICT (email) DO UPDATE SET
@@ -97,14 +97,14 @@ export default async function handler(req, res) {
         last_seen_at = NOW(),
         updated_at = NOW()
       RETURNING id, first_name
-    \`;
+    `;
     const customerId = customers[0].id;
     if (existing && String(existing.customer_id) !== String(customerId)) {
       return json(res, 409, { error: "Ce numéro de ticket est déjà associé à un autre compte." });
     }
 
     const blob = await put(
-      \`receipts/\${customerId}/\${randomUUID()}.jpg\`,
+      `receipts/${customerId}/${randomUUID()}.jpg`,
       receipt.buffer,
       { access: "private", contentType: "image/jpeg", addRandomSuffix: true }
     );
@@ -113,28 +113,28 @@ export default async function handler(req, res) {
     let saved;
     if (existing) {
       oldRejectedPathname = existing.image_pathname;
-      saved = await sql\`
+      saved = await sql`
         UPDATE customer_receipts
-        SET ticket_number = \${ticket.display}, image_pathname = \${blob.pathname},
-            image_sha256 = \${receipt.sha256}, status = 'pending',
+        SET ticket_number = ${ticket.display}, image_pathname = ${blob.pathname},
+            image_sha256 = ${receipt.sha256}, status = 'pending',
             submitted_at = NOW(), reviewed_at = NULL,
             reserved_challenge_id = NULL, reserved_until = NULL, consumed_at = NULL
-        WHERE id = \${existing.id}::uuid
-          AND customer_id = \${customerId}::uuid AND status = 'rejected'
+        WHERE id = ${existing.id}::uuid
+          AND customer_id = ${customerId}::uuid AND status = 'rejected'
         RETURNING id
-      \`;
+      `;
     } else {
-      saved = await sql\`
+      saved = await sql`
         INSERT INTO customer_receipts (
           customer_id, ticket_number, ticket_number_normalized,
           image_pathname, image_sha256, status
         )
         VALUES (
-          \${customerId}::uuid, \${ticket.display}, \${ticket.normalized},
-          \${blob.pathname}, \${receipt.sha256}, 'pending'
+          ${customerId}::uuid, ${ticket.display}, ${ticket.normalized},
+          ${blob.pathname}, ${receipt.sha256}, 'pending'
         )
         RETURNING id
-      \`;
+      `;
     }
 
     if (!saved.length) {
