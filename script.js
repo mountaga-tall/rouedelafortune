@@ -824,7 +824,7 @@ updateHubLogo();
         function unlockGame(firstName) {
             playerRegistered = true;
             registrationGate.classList.add('is-hidden');
-            playerWelcome.textContent = firstName ? \`Bienvenue, \${firstName} !\` : '';
+            playerWelcome.textContent = firstName ? `Bienvenue, ${firstName} !` : '';
         }
 
         function clearReceiptSelection() {
@@ -906,7 +906,7 @@ updateHubLogo();
                 selectedReceiptPreviewUrl = prepared.previewUrl;
                 receiptPreview.src = selectedReceiptPreviewUrl;
                 receiptPreviewPanel.hidden = false;
-                receiptFileInfo.textContent = \`Photo prête · \${(prepared.size / 1024).toFixed(0)} Ko\`;
+                receiptFileInfo.textContent = `Photo prête · ${(prepared.size / 1024).toFixed(0)} Ko`;
                 setRegistrationStatus("Photo ajoutée. Vérifiez que le numéro, le montant et la date sont lisibles.", true);
             } catch (error) {
                 clearReceiptSelection();
