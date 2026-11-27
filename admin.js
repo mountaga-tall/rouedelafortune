@@ -148,18 +148,20 @@ document.getElementById("refreshButton").addEventListener("click", loadDashboard
 
 document.getElementById("logoutButton").addEventListener("click", async () => {
   try {
-    await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });
-  } finally {
+    const response = await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });
+    if (!response.ok) throw new Error("La déconnexion n'a pas pu être confirmée.");
     dashboard.hidden = true;
     loginPanel.hidden = false;
     showStatus(loginStatus, "Vous êtes déconnecté.");
+  } catch (error) {
+    showStatus(dashboardStatus, error.message || "Déconnexion impossible. Réessayez.");
   }
 });
 
 function csvValue(value) {
   let text = value == null ? "" : String(value);
   // Empêche l'exécution de formules lors de l'ouverture du CSV dans un tableur.
-  if (/^[\\s\\t\\r]*[=+@-]/.test(text)) text = "'" + text;
+  if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
