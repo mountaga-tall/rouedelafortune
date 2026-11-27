@@ -69,7 +69,16 @@
                             <button id="receiptRemoveButton" type="button">Changer la photo</button>
                         </div>
                     </div>
-                    <p class="receipt-upload-note">Un même numéro de ticket ne peut donner droit qu'à un seul tour. L'équipe vérifie le montant, la date et la photo avant de débloquer la roue.</p>
+                    <div id="receiptOcrPanel" class="receipt-ocr-panel" hidden aria-live="polite">
+                        <strong>Lecture automatique du reçu</strong>
+                        <p id="receiptOcrStatus">Analyse de la photo…</p>
+                        <dl>
+                            <div><dt>Ticket détecté</dt><dd id="receiptOcrTicket">—</dd></div>
+                            <div><dt>Montant détecté</dt><dd id="receiptOcrAmount">—</dd></div>
+                            <div><dt>Date détectée</dt><dd id="receiptOcrDate">—</dd></div>
+                        </dl>
+                    </div>
+                    <p class="receipt-upload-note">La photo est lue automatiquement pour proposer le numéro, le montant et la date. Vérifiez les informations ; l'équipe contrôlera le reçu avant de débloquer la roue.</p>
                 </section>
 
                 <label class="registration-consent">
@@ -319,6 +328,7 @@
         </div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js"></script>
     <script src="./script.js"></script>
 </body>
 </html>
