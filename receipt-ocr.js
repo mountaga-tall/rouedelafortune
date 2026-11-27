@@ -32,7 +32,7 @@ function extractTicket(text) {
   for (let index = 0; index < lines.length; index += 1) {
     if (!/(ticket|facture|re[cç]u|num[eé]ro|réf|reference|\bn[°ºo]\b|\bno\b)/i.test(lines[index])) continue;
     for (const line of [lines[index], lines[index + 1] || ""]) {
-      const tokens = line.match(/[A-Z0-9]{4,}(?:[-/_.][A-Z0-9]{2,})*/gi) || [];
+      const tokens = line.match(/[A-Z0-9]{2,24}(?:[-/_.][A-Z0-9]{2,24})+|[A-Z0-9]{6,40}/gi) || [];
       for (const token of tokens) {
         const candidate = cleanTicketCandidate(token);
         if (candidate) {
@@ -47,7 +47,7 @@ function extractTicket(text) {
   const datedId = text.match(/\b20\d{6}[-/]?\d{5,10}\b/);
   if (datedId) return cleanTicketCandidate(datedId[0]);
 
-  const candidates = (text.match(/\b[A-Z0-9]{6,24}(?:[-/][A-Z0-9]{2,12})?\b/gi) || [])
+  const candidates = (text.match(/\b[A-Z0-9]{2,24}(?:[-/_.][A-Z0-9]{2,24})+|[A-Z0-9]{6,40}\b/gi) || [])
     .map(cleanTicketCandidate)
     .filter(Boolean)
     .map(candidate => ({ candidate, score: candidate.replace(/\D/g, "").length * 2 + candidate.length }))
