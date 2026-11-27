@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     const sql = getSql();
 
     if (req.method === "GET") {
-      const receipts = await sql\`
+      const receipts = await sql`
         SELECT r.id, r.ticket_number, r.submitted_at,
                c.first_name, c.last_name, c.phone, c.email
         FROM customer_receipts r
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
         WHERE r.status = 'pending'
         ORDER BY r.submitted_at ASC
         LIMIT 100
-      \`;
+      `;
       return json(res, 200, { receipts });
     }
 
@@ -32,13 +32,13 @@ export default async function handler(req, res) {
       }
 
       const status = decision === "approve" ? "approved" : "rejected";
-      const rows = await sql\`
+      const rows = await sql`
         UPDATE customer_receipts
-        SET status = \${status}, reviewed_at = NOW(),
+        SET status = ${status}, reviewed_at = NOW(),
             reserved_challenge_id = NULL, reserved_until = NULL
-        WHERE id = \${receiptId}::uuid AND status = 'pending'
+        WHERE id = ${receiptId}::uuid AND status = 'pending'
         RETURNING id, ticket_number
-      \`;
+      `;
       if (!rows.length) {
         return json(res, 409, { error: "Ce reçu a déjà été traité ou n'est plus en attente." });
       }
