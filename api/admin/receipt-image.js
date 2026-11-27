@@ -14,10 +14,10 @@ export default async function handler(req, res) {
   try {
     await ensureSchema();
     const sql = getSql();
-    const rows = await sql\`
+    const rows = await sql`
       SELECT image_pathname FROM customer_receipts
-      WHERE id = \${receiptId}::uuid LIMIT 1
-    \`;
+      WHERE id = ${receiptId}::uuid LIMIT 1
+    `;
     if (!rows.length) return json(res, 404, { error: "Reçu introuvable." });
 
     const blob = await get(rows[0].image_pathname, { access: "private" });
