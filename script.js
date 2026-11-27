@@ -119,12 +119,39 @@ updateHubLogo();
         let playerRegistered = false;
         let activeSpinChallenge = null;
 
+        function normalizeSpinHistory(value) {
+            if (!Array.isArray(value)) return [];
+            return value.slice(0, 100)
+                .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+                .map(item => ({
+                    label: typeof item.label === 'string' ? item.label.slice(0, 120) : '',
+                    icon: typeof item.icon === 'string' ? item.icon.slice(0, 12) : '',
+                    isWin: item.isWin === true,
+                    time: typeof item.time === 'string' ? item.time.slice(0, 40) : '',
+                    code: typeof item.code === 'string' ? item.code.slice(0, 24) : ''
+                }))
+                .filter(item => item.label.length > 0)
+                .slice(0, 50);
+        }
+
+        function escapeHistoryHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[character]);
+        }
+
         try {
             const saved = localStorage.getItem('el_patron_wheel_history');
             if (saved) {
-                spinHistory = JSON.parse(saved);
+                spinHistory = normalizeSpinHistory(JSON.parse(saved));
             }
-        } catch (e) {}
+        } catch (e) {
+            spinHistory = [];
+        }
 
         /**
          * MOTEUR AUDIO SYNTHÉTISÉ (WEB AUDIO API)
@@ -638,10 +665,7 @@ updateHubLogo();
          * HISTORIQUE & STATISTIQUES DU PERSONNEL
          */
         function recordHistory(entry) {
-            spinHistory.unshift(entry);
-            if (spinHistory.length > 50) {
-                spinHistory.pop();
-            }
+            spinHistory = normalizeSpinHistory([entry, ...spinHistory]);
             try {
                 localStorage.setItem('el_patron_wheel_history', JSON.stringify(spinHistory));
             } catch (e) {}
@@ -649,6 +673,7 @@ updateHubLogo();
         }
 
         function renderHistory() {
+            spinHistory = normalizeSpinHistory(spinHistory);
             const total = spinHistory.length;
             const wins = spinHistory.filter(item => item.isWin).length;
 
@@ -668,10 +693,10 @@ updateHubLogo();
             historyList.innerHTML = spinHistory.map(item => `
                 <div class="p-3 rounded-2xl ${item.isWin ? 'bg-emerald-500/15 border border-emerald-500/35' : 'bg-white/5 border border-white/10'} flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
-                        <span class="text-2xl">${item.icon}</span>
+                        <span class="text-2xl">${escapeHistoryHtml(item.icon)}</span>
                         <div>
-                            <p class="text-sm font-bold ${item.isWin ? 'text-emerald-300' : 'text-neutral-300'}">${item.label}</p>
-                            <p class="text-xs text-neutral-400">${item.time} ${item.code ? `• <span class="font-mono text-amber-400">${item.code}</span>` : ''}</p>
+                            <p class="text-sm font-bold ${item.isWin ? 'text-emerald-300' : 'text-neutral-300'}">${escapeHistoryHtml(item.label)}</p>
+                            <p class="text-xs text-neutral-400">${escapeHistoryHtml(item.time)} ${item.code ? `• <span class="font-mono text-amber-400">${escapeHistoryHtml(item.code)}</span>` : ''}</p>
                         </div>
                     </div>
                     <span class="text-[10px] font-extrabold uppercase px-2 py-1 rounded-full ${item.isWin ? 'bg-emerald-500 text-neutral-950' : 'bg-neutral-700 text-neutral-300'}">
