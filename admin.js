@@ -79,6 +79,119 @@ function renderSpins(spins) {
   }
 }
 
+
+function renderReceiptReviews(receipts) {
+  const target = document.getElementById("receiptReviewList");
+  target.replaceChildren();
+  if (!receipts.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-cell";
+    empty.textContent = "Aucun reçu en attente de vérification.";
+    target.appendChild(empty);
+    return;
+  }
+
+  for (const receipt of receipts) {
+    const card = document.createElement("article");
+    card.className = "receipt-review-card";
+
+    const imageLink = document.createElement("a");
+    imageLink.href = "/api/admin/receipt-image?receiptId=" + encodeURIComponent(receipt.id);
+    imageLink.target = "_blank";
+    imageLink.rel = "noopener";
+    imageLink.className = "receipt-review-image-link";
+
+    const image = document.createElement("img");
+    image.src = imageLink.href;
+    image.alt = "Photo du reçu " + receipt.ticket_number;
+    image.loading = "lazy";
+    image.className = "receipt-review-image";
+    imageLink.appendChild(image);
+    card.appendChild(imageLink);
+
+    const title = document.createElement("h4");
+    title.textContent = "Ticket " + receipt.ticket_number;
+    card.appendChild(title);
+
+    const details = document.createElement("p");
+    details.textContent = receipt.first_name + " " + receipt.last_name + " · " + receipt.phone;
+    card.appendChild(details);
+
+    const email = document.createElement("p");
+    email.textContent = receipt.email;
+    card.appendChild(email);
+
+    const date = document.createElement("p");
+    date.className = "receipt-review-date";
+    date.textContent = "Reçu le " + formatDate(receipt.submitted_at);
+    card.appendChild(date);
+
+    const actions = document.createElement("div");
+    actions.className = "receipt-review-actions";
+
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.textContent = "Valider le reçu";
+    approve.className = "receipt-approve-button";
+    approve.addEventListener("click", () => reviewReceipt(receipt.id, "approve", approve, reject));
+    actions.appendChild(approve);
+
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.textContent = "Refuser";
+    reject.className = "receipt-reject-button";
+    reject.addEventListener("click", () => reviewReceipt(receipt.id, "reject", approve, reject));
+    actions.appendChild(reject);
+
+    card.appendChild(actions);
+    target.appendChild(card);
+  }
+}
+
+async function loadReceiptReviews() {
+  const target = document.getElementById("receiptReviewList");
+  try {
+    const response = await fetch("/api/admin/receipts", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+    const data = await response.json();
+    if (response.status === 401) {
+      dashboard.hidden = true;
+      loginPanel.hidden = false;
+      showStatus(loginStatus, "Votre session a expiré. Reconnectez-vous.");
+      return;
+    }
+    if (!response.ok) throw new Error(data.error || "Impossible de charger les reçus.");
+    renderReceiptReviews(data.receipts || []);
+  } catch (error) {
+    target.textContent = error.message || "Erreur de chargement des reçus.";
+  }
+}
+
+async function reviewReceipt(receiptId, decision, approveButton, rejectButton) {
+  approveButton.disabled = true;
+  rejectButton.disabled = true;
+  try {
+    const response = await fetch("/api/admin/receipts", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptId, decision })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Validation impossible.");
+    showStatus(dashboardStatus, decision === "approve"
+      ? "Ticket " + data.ticketNumber + " validé. Le tour est débloqué."
+      : "Ticket " + data.ticketNumber + " refusé.");
+    await loadReceiptReviews();
+  } catch (error) {
+    showStatus(dashboardStatus, error.message || "Erreur de validation.");
+    approveButton.disabled = false;
+    rejectButton.disabled = false;
+  }
+}
+
 async function loadDashboard() {
   showStatus(dashboardStatus, "Chargement des données…");
   try {
@@ -107,6 +220,7 @@ async function loadDashboard() {
     renderCustomers(latestCustomers);
     renderSpins(data.recentSpins || []);
     document.getElementById("truncatedNotice").hidden = !data.truncated;
+    await loadReceiptReviews();
     showStatus(dashboardStatus, "");
   } catch (error) {
     showStatus(dashboardStatus, error.message || "Erreur réseau.");
