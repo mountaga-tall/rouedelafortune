@@ -836,7 +836,7 @@ main > div.mt-4 span:hover {
 }
 
 
-/* Upload privé du reçu et contrôle du ticket unique */
+/* Numéro de ticket obligatoire et validation du participant */
 .receipt-upload {
     display:grid; gap:13px; padding:16px;
     border:1px solid rgba(251,191,36,.3); border-radius:18px;
@@ -846,40 +846,12 @@ main > div.mt-4 span:hover {
     display:block; margin-top:5px; color:rgba(255,255,255,.68); font-size:.78rem; line-height:1.5;
 }
 .receipt-ticket-field input { width:100%; }
-.receipt-upload-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
-.receipt-upload-button, #receiptRemoveButton, #refreshAccessButton {
-    min-height:44px; border:1px solid rgba(251,191,36,.4); border-radius:12px;
-    padding:10px 12px; color:#fff; background:rgba(200,29,17,.2); font-weight:700; cursor:pointer;
-}
-.receipt-upload-secondary { background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.18); }
-.receipt-preview-panel {
-    padding:9px; border-radius:14px; border:1px solid rgba(255,255,255,.16); background:rgba(0,0,0,.24);
-}
-.receipt-preview-panel img {
-    display:block; width:100%; max-height:240px; object-fit:contain; border-radius:9px; background:#fff;
-}
-.receipt-preview-footer {
-    display:flex; align-items:center; justify-content:space-between; gap:10px;
-    padding-top:9px; color:rgba(255,255,255,.72); font-size:.78rem;
-}
-#receiptRemoveButton { min-height:34px; padding:6px 10px; font-size:.75rem; }
 .receipt-upload-note { color:rgba(255,255,255,.66); font-size:.73rem; line-height:1.5; }
 .receipt-pending {
     display:grid; gap:12px; padding:18px; border:1px solid rgba(251,191,36,.3);
     border-radius:16px; background:rgba(245,158,11,.08); color:#fff;
 }
-@media (max-width:420px) { .receipt-upload-actions { grid-template-columns:1fr; } }
-
-
-/* Résultats de lecture OCR du reçu */
-.receipt-ocr-panel {
-    display:grid; gap:9px; padding:12px 14px;
-    border:1px solid rgba(251,191,36,.28); border-radius:13px;
-    background:rgba(0,0,0,.2); color:#fff;
+#refreshAccessButton {
+    min-height:44px; border:1px solid rgba(251,191,36,.4); border-radius:12px;
+    padding:10px 12px; color:#fff; background:rgba(200,29,17,.2); font-weight:700; cursor:pointer;
 }
-.receipt-ocr-panel > strong { color:#fcd77a; font-size:.83rem; }
-.receipt-ocr-panel > p { margin:0; color:rgba(255,255,255,.72); font-size:.75rem; line-height:1.5; }
-.receipt-ocr-panel dl { display:grid; gap:7px; margin:0; }
-.receipt-ocr-panel dl > div { display:flex; justify-content:space-between; gap:12px; border-top:1px solid rgba(255,255,255,.08); padding-top:6px; }
-.receipt-ocr-panel dt { color:rgba(255,255,255,.65); font-size:.72rem; }
-.receipt-ocr-panel dd { margin:0; color:#fff; font-size:.75rem; font-weight:800; text-align:right; overflow-wrap:anywhere; }
