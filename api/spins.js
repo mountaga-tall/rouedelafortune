@@ -80,7 +80,7 @@ export default async function handler(req, res) {
         return json(res, 429, { error: "Patientez quelques secondes avant de relancer la roue." });
       }
 
-      // Ferme un ancien tirage et libère son reçu si le joueur l'a abandonné.
+      // Ferme un ancien tirage et libère le ticket réservé si le joueur abandonne.
       await sql`
         WITH closed AS (
           UPDATE spin_challenges
@@ -105,7 +105,7 @@ export default async function handler(req, res) {
       const challengeId = randomUUID();
       // Le compteur est global à tous les clients. Un seul lot est réservé à chaque palier de 25 tours.
       // Si le joueur abandonne, le lot reste disponible après expiration de sa réservation.
-      // Réserve atomiquement un reçu approuvé avant d'incrémenter le compteur global.
+      // Réserve atomiquement un ticket approuvé avant d'incrémenter le compteur global.
       const stateRows = await sql`
         WITH candidate AS (
           SELECT id FROM customer_receipts
@@ -147,7 +147,7 @@ export default async function handler(req, res) {
         FROM state_update
       `;
       if (!stateRows.length) {
-        return json(res, 403, { error: "Un reçu d'achat validé d'au moins 4 000 F CFA est nécessaire pour jouer." });
+        return json(res, 403, { error: "Un ticket d'achat validé dans le système de caisse pour un montant d'au moins 4 000 F CFA est nécessaire pour jouer." });
       }
 
       const state = stateRows[0];
