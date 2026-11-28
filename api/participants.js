@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { put, del } from "@vercel/blob";
 import { ensureSchema, getSql } from "../lib/server/db.js";
 import { setCustomerSession } from "../lib/server/auth.js";
 import { json, methodNotAllowed, originAllowed, readJson } from "../lib/server/http.js";
-import { normalizeTicketNumber, parseReceiptDataUrl } from "../lib/server/receipt.js";
+import { normalizeTicketNumber } from "../lib/server/receipt.js";
 
-const PRIVACY_NOTICE_VERSION = "2026-11-27-v2";
+const PRIVACY_NOTICE_VERSION = "2026-11-28-v3";
 
 function normalizePhone(value) {
   let phone = String(value || "").trim().replace(/[\s().-]/g, "");
@@ -18,11 +16,9 @@ function normalizePhone(value) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return methodNotAllowed(res, ["POST"]);
   if (!originAllowed(req)) return json(res, 403, { error: "Origine non autorisée." });
-  let uploadedPathname = null;
-  let oldRejectedPathname = null;
 
   try {
-    const body = await readJson(req, 2_650_000);
+    const body = await readJson(req, 16_384);
     if (body.website) return json(res, 400, { error: "Inscription invalide." });
 
     const firstName = String(body.firstName || "").trim().replace(/\s+/g, " ");
@@ -39,40 +35,27 @@ export default async function handler(req, res) {
     if (!privacyConsent) return json(res, 400, { error: "Le consentement au traitement des données est nécessaire pour participer." });
 
     let ticket;
-    let receipt;
     try {
       ticket = normalizeTicketNumber(body.receiptTicketNumber);
-      receipt = parseReceiptDataUrl(body.receiptDataUrl);
     } catch (error) {
-      return json(res, 400, { error: error.message || "Numéro ou photo du reçu invalide." });
+      return json(res, 400, { error: error.message || "Numéro de ticket invalide." });
     }
 
     await ensureSchema();
     const sql = getSql();
-    const customerRows = await sql`SELECT id FROM customers WHERE email = ${email} LIMIT 1`;
-    const knownCustomerId = customerRows[0]?.id || null;
-    const existingRows = await sql`
-      SELECT id, customer_id, status, image_pathname
-      FROM customer_receipts
+
+    // Contrôle rapide pour afficher un message clair. L'index UNIQUE en base
+    // reste la protection définitive contre deux demandes simultanées.
+    const existing = await sql`
+      SELECT id FROM customer_receipts
       WHERE ticket_number_normalized = ${ticket.normalized}
       LIMIT 1
     `;
-    const existing = existingRows[0] || null;
-
-    if (existing && (
-      String(existing.customer_id) !== String(knownCustomerId) ||
-      existing.status !== "rejected"
-    )) {
-      return json(res, 409, { error: "Ce numéro de ticket a déjà été enregistré. Chaque ticket donne droit à un seul tour." });
+    if (existing.length) {
+      return json(res, 409, {
+        error: "Ce numéro de ticket a déjà été enregistré. Chaque ticket ne peut être utilisé qu'une seule fois."
+      });
     }
-
-    const duplicateImage = await sql`
-      SELECT id FROM customer_receipts
-      WHERE image_sha256 = ${receipt.sha256}
-        AND (${existing?.id || null}::uuid IS NULL OR id <> ${existing?.id || null}::uuid)
-      LIMIT 1
-    `;
-    if (duplicateImage.length) return json(res, 409, { error: "Cette photo de reçu a déjà été utilisée." });
 
     const customers = await sql`
       INSERT INTO customers (
@@ -99,76 +82,38 @@ export default async function handler(req, res) {
       RETURNING id, first_name
     `;
     const customerId = customers[0].id;
-    if (existing && String(existing.customer_id) !== String(customerId)) {
-      return json(res, 409, { error: "Ce numéro de ticket est déjà associé à un autre compte." });
-    }
 
-    const blob = await put(
-      `receipts/${customerId}/${randomUUID()}.jpg`,
-      receipt.buffer,
-      { access: "private", contentType: "image/jpeg", addRandomSuffix: true }
-    );
-    uploadedPathname = blob.pathname;
-
-    let saved;
-    if (existing) {
-      oldRejectedPathname = existing.image_pathname;
-      saved = await sql`
-        UPDATE customer_receipts
-        SET ticket_number = ${ticket.display}, image_pathname = ${blob.pathname},
-            image_sha256 = ${receipt.sha256}, status = 'pending',
-            submitted_at = NOW(), reviewed_at = NULL,
-            reserved_challenge_id = NULL, reserved_until = NULL, consumed_at = NULL
-        WHERE id = ${existing.id}::uuid
-          AND customer_id = ${customerId}::uuid AND status = 'rejected'
-        RETURNING id
-      `;
-    } else {
-      saved = await sql`
-        INSERT INTO customer_receipts (
-          customer_id, ticket_number, ticket_number_normalized,
-          image_pathname, image_sha256, status
-        )
-        VALUES (
-          ${customerId}::uuid, ${ticket.display}, ${ticket.normalized},
-          ${blob.pathname}, ${receipt.sha256}, 'pending'
-        )
-        RETURNING id
-      `;
-    }
-
-    if (!saved.length) {
-      await del(blob.pathname, { access: "private" });
-      uploadedPathname = null;
-      return json(res, 409, { error: "Ce numéro de ticket est déjà utilisé ou a été traité." });
-    }
-
-    uploadedPathname = null;
-    if (oldRejectedPathname && oldRejectedPathname !== blob.pathname) {
-      try { await del(oldRejectedPathname, { access: "private" }); }
-      catch (error) { console.warn("Ancienne photo de reçu non supprimée:", error?.message || "Erreur inconnue"); }
-    }
+    // La contrainte UNIQUE sur ticket_number_normalized protège aussi contre
+    // les inscriptions concurrentes et les variantes de casse/ponctuation.
+    const saved = await sql`
+      INSERT INTO customer_receipts (
+        customer_id, ticket_number, ticket_number_normalized, status
+      )
+      VALUES (
+        ${customerId}::uuid, ${ticket.display}, ${ticket.normalized}, 'pending'
+      )
+      RETURNING id
+    `;
 
     setCustomerSession(res, customerId);
     return json(res, 201, {
       ok: true,
       participant: { firstName: customers[0].first_name },
       receiptStatus: "pending",
-      message: "Reçu envoyé. L'équipe EL PATRÓN vérifie le numéro, le montant et la date ; votre tour sera débloqué après validation."
+      message: "Numéro de ticket enregistré. L'équipe EL PATRÓN vérifie le ticket dans le système de caisse ; votre tour sera débloqué après validation."
     });
   } catch (error) {
-    if (uploadedPathname) {
-      try { await del(uploadedPathname, { access: "private" }); } catch {}
+    if (error?.code === "23505") {
+      return json(res, 409, {
+        error: "Ce numéro de ticket a déjà été enregistré. Chaque ticket ne peut être utilisé qu'une seule fois."
+      });
     }
-    if (error?.code === "23505") return json(res, 409, { error: "Ce numéro de ticket ou cette photo a déjà été utilisé." });
     console.error("Erreur inscription EL PATRÓN:", error?.message || "Erreur inconnue");
     const status = Number(error?.statusCode) === 413 ? 413 : 500;
     return json(res, status, {
       error: status === 413
-        ? "La photo est trop volumineuse. Reprenez-la ou compressez-la avant l'envoi."
-        : "Impossible d'enregistrer le reçu pour le moment. Réessayez."
+        ? "Les informations envoyées sont trop volumineuses."
+        : "Impossible d'enregistrer votre inscription pour le moment. Réessayez."
     });
   }
 }
-
-export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
