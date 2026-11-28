@@ -86,7 +86,7 @@ function renderReceiptReviews(receipts) {
   if (!receipts.length) {
     const empty = document.createElement("p");
     empty.className = "empty-cell";
-    empty.textContent = "Aucun reçu en attente de vérification.";
+    empty.textContent = "Aucun ticket en attente de vérification.";
     target.appendChild(empty);
     return;
   }
@@ -94,58 +94,6 @@ function renderReceiptReviews(receipts) {
   for (const receipt of receipts) {
     const card = document.createElement("article");
     card.className = "receipt-review-card";
-
-    const imageLink = document.createElement("a");
-    imageLink.href = "/api/admin/receipt-image?receiptId=" + encodeURIComponent(receipt.id);
-    imageLink.target = "_blank";
-    imageLink.rel = "noopener";
-    imageLink.className = "receipt-review-image-link";
-
-    const image = document.createElement("img");
-    image.alt = "Photo du reçu " + receipt.ticket_number;
-    image.loading = "lazy";
-    image.className = "receipt-review-image";
-    imageLink.appendChild(image);
-    card.appendChild(imageLink);
-
-    const ocrResult = document.createElement("p");
-    ocrResult.className = "receipt-ocr-result";
-    ocrResult.textContent = "Lecture automatique du ticket, du montant et de la date en cours…";
-    card.appendChild(ocrResult);
-
-    async function readReceiptFromImage() {
-      try {
-        if (image.decode) await image.decode();
-        const { recognizeReceiptImage } = await import("./receipt-ocr.js");
-        const scan = await recognizeReceiptImage(image);
-        const normalize = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-        const ticketMatches = Boolean(scan.ticketNumber) &&
-          normalize(scan.ticketNumber) === normalize(receipt.ticket_number);
-        const amountLabel = scan.amountCfa == null
-          ? "non détecté"
-          : scan.amountCfa.toLocaleString("fr-FR") + " F CFA" +
-            (scan.amountCfa >= 4000 ? " (minimum atteint)" : " (inférieur à 4 000 F CFA)");
-        const ticketLabel = !scan.ticketNumber
-          ? "non détecté — comparer à la photo"
-          : scan.ticketNumber + (ticketMatches ? " (correspond)" : " (DIFFÉRENT du numéro saisi)");
-        ocrResult.textContent = [
-          "LECTURE OCR INDICATIVE · " + scan.confidence + " % de confiance",
-          "Numéro lu : " + ticketLabel,
-          "Montant lu : " + amountLabel,
-          "Date lue : " + (scan.date || "non détectée"),
-          "Confirmez chaque information sur le reçu original avant toute décision."
-        ].join("\n");
-      } catch (error) {
-        console.warn("OCR admin impossible:", error?.message || error);
-        ocrResult.textContent = "Lecture OCR indisponible. Vérifiez manuellement le numéro, le montant et la date sur la photo.";
-      }
-    }
-
-    image.addEventListener("load", readReceiptFromImage, { once: true });
-    image.addEventListener("error", () => {
-      ocrResult.textContent = "Impossible de charger la photo pour la lecture automatique.";
-    }, { once: true });
-    image.src = imageLink.href;
 
     const title = document.createElement("h4");
     title.textContent = "Ticket " + receipt.ticket_number;
@@ -161,15 +109,20 @@ function renderReceiptReviews(receipts) {
 
     const date = document.createElement("p");
     date.className = "receipt-review-date";
-    date.textContent = "Reçu le " + formatDate(receipt.submitted_at);
+    date.textContent = "Saisi le " + formatDate(receipt.submitted_at);
     card.appendChild(date);
+
+    const instruction = document.createElement("p");
+    instruction.className = "receipt-review-instruction";
+    instruction.textContent = "Retrouvez ce numéro dans le système de caisse et vérifiez que l'achat atteint au moins 4 000 F CFA.";
+    card.appendChild(instruction);
 
     const actions = document.createElement("div");
     actions.className = "receipt-review-actions";
 
     const approve = document.createElement("button");
     approve.type = "button";
-    approve.textContent = "Valider le reçu";
+    approve.textContent = "Valider le ticket";
     approve.className = "receipt-approve-button";
     approve.addEventListener("click", () => reviewReceipt(receipt.id, "approve", approve, reject));
     actions.appendChild(approve);
