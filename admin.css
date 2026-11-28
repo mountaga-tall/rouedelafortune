@@ -348,7 +348,7 @@ tbody tr:hover { background: rgba(255,255,255,.035); }
     .stat-card, .admin-brand img, .admin-back, .button-secondary, .button-logout, .login-card button, .search-form button { transition: none !important; }
 }
 
-/* File privée des reçus : accessible uniquement après authentification admin */
+/* File des tickets en attente : accessible uniquement après authentification admin */
 .receipt-review-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -361,15 +361,6 @@ tbody tr:hover { background: rgba(255,255,255,.035); }
     border: 1px solid rgba(255,255,255,.13);
     border-radius: 16px;
     background: rgba(0,0,0,.18);
-}
-.receipt-review-image-link { display: block; }
-.receipt-review-image {
-    display: block;
-    width: 100%;
-    height: 180px;
-    object-fit: contain;
-    border-radius: 10px;
-    background: #fff;
 }
 .receipt-review-card h4 {
     margin-top: 10px;
@@ -408,15 +399,13 @@ tbody tr:hover { background: rgba(255,255,255,.035); }
 }
 
 
-.receipt-ocr-result {
-    margin: 10px 0 0;
-    padding: 11px 12px;
+.receipt-review-instruction {
+    margin-top: 10px !important;
+    padding: 10px 11px;
     border: 1px solid rgba(251,191,36,.22);
-    border-radius: 11px;
-    color: #f5e7c0;
+    border-radius: 10px;
+    color: #f5e7c0 !important;
     background: rgba(245,158,11,.07);
-    font-size: .74rem;
-    line-height: 1.55;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
+    font-size: .76rem !important;
+    line-height: 1.5;
 }
