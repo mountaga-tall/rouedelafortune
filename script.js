@@ -782,32 +782,16 @@ updateHubLogo();
         });
 
 
-        // Accès participant : une session sécurisée est créée après inscription.
+        // Accès participant : le numéro unique du ticket est vérifié côté serveur.
         const registrationGate = document.getElementById('registrationGate');
         const registrationForm = document.getElementById('registrationForm');
         const registrationSubmit = document.getElementById('registrationSubmit');
         const registrationStatus = document.getElementById('registrationStatus');
         const playerWelcome = document.getElementById('playerWelcome');
-        const receiptCameraButton = document.getElementById('receiptCameraButton');
-        const receiptUploadButton = document.getElementById('receiptUploadButton');
-        const receiptCameraInput = document.getElementById('receiptCameraInput');
-        const receiptUploadInput = document.getElementById('receiptUploadInput');
         const receiptTicketNumber = document.getElementById('receiptTicketNumber');
-        const receiptPreviewPanel = document.getElementById('receiptPreviewPanel');
-        const receiptPreview = document.getElementById('receiptPreview');
-        const receiptFileInfo = document.getElementById('receiptFileInfo');
-        const receiptOcrPanel = document.getElementById('receiptOcrPanel');
-        const receiptOcrStatus = document.getElementById('receiptOcrStatus');
-        const receiptOcrTicket = document.getElementById('receiptOcrTicket');
-        const receiptOcrAmount = document.getElementById('receiptOcrAmount');
-        const receiptOcrDate = document.getElementById('receiptOcrDate');
-        const receiptRemoveButton = document.getElementById('receiptRemoveButton');
         const receiptPendingNotice = document.getElementById('receiptPendingNotice');
         const receiptPendingMessage = document.getElementById('receiptPendingMessage');
         const refreshAccessButton = document.getElementById('refreshAccessButton');
-
-        let selectedReceiptDataUrl = null;
-        let selectedReceiptPreviewUrl = null;
 
         function setRegistrationStatus(message, success = false) {
             registrationStatus.textContent = message || '';
@@ -832,146 +816,6 @@ updateHubLogo();
             playerWelcome.textContent = firstName ? `Bienvenue, ${firstName} !` : '';
         }
 
-        function clearReceiptSelection() {
-            selectedReceiptDataUrl = null;
-            if (selectedReceiptPreviewUrl) URL.revokeObjectURL(selectedReceiptPreviewUrl);
-            selectedReceiptPreviewUrl = null;
-            receiptPreview.removeAttribute('src');
-            receiptPreviewPanel.hidden = true;
-            receiptOcrPanel.hidden = true;
-            receiptOcrStatus.textContent = '';
-            receiptOcrTicket.textContent = '—';
-            receiptOcrAmount.textContent = '—';
-            receiptOcrDate.textContent = '—';
-            receiptFileInfo.textContent = '';
-            receiptCameraInput.value = '';
-            receiptUploadInput.value = '';
-        }
-
-        function readAsDataUrl(blob) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result || ''));
-                reader.onerror = () => reject(new Error("Impossible de lire la photo. Réessayez."));
-                reader.readAsDataURL(blob);
-            });
-        }
-
-        async function prepareReceiptImage(file) {
-            if (!file || !file.type.startsWith('image/')) {
-                throw new Error("Choisissez une photo de votre reçu.");
-            }
-            if (file.size > 12 * 1024 * 1024) {
-                throw new Error("La photo originale est trop volumineuse. Choisissez une image de moins de 12 Mo.");
-            }
-
-            const originalUrl = URL.createObjectURL(file);
-            try {
-                const image = new Image();
-                image.src = originalUrl;
-                await new Promise((resolve, reject) => {
-                    image.onload = resolve;
-                    image.onerror = () => reject(new Error("Cette image ne peut pas être ouverte. Essayez une photo JPEG, PNG ou WebP."));
-                });
-
-                const maxSide = 1600;
-                const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
-                const width = Math.max(1, Math.round(image.naturalWidth * scale));
-                const height = Math.max(1, Math.round(image.naturalHeight * scale));
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const context = canvas.getContext('2d');
-                if (!context) throw new Error("Impossible de préparer la photo sur cet appareil.");
-                context.fillStyle = '#ffffff';
-                context.fillRect(0, 0, width, height);
-                context.drawImage(image, 0, 0, width, height);
-
-                const compressed = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
-                if (!compressed) throw new Error("La compression de la photo a échoué.");
-                if (compressed.size > 1_800_000) {
-                    throw new Error("La photo reste trop volumineuse. Reprenez le reçu de plus près, avec moins d'arrière-plan.");
-                }
-
-                return {
-                    dataUrl: await readAsDataUrl(compressed),
-                    previewUrl: URL.createObjectURL(compressed),
-                    size: compressed.size
-                };
-            } finally {
-                URL.revokeObjectURL(originalUrl);
-            }
-        }
-
-        async function handleReceiptFile(file) {
-            if (!file) return;
-            clearReceiptSelection();
-            setRegistrationStatus("Préparation de la photo…");
-            receiptCameraButton.disabled = true;
-            receiptUploadButton.disabled = true;
-            registrationSubmit.disabled = true;
-            try {
-                const prepared = await prepareReceiptImage(file);
-                selectedReceiptDataUrl = prepared.dataUrl;
-                selectedReceiptPreviewUrl = prepared.previewUrl;
-                receiptPreview.src = selectedReceiptPreviewUrl;
-                receiptPreviewPanel.hidden = false;
-                receiptFileInfo.textContent = `Photo prête · ${(prepared.size / 1024).toFixed(0)} Ko`;
-                receiptOcrPanel.hidden = false;
-                receiptOcrStatus.textContent = "Lecture du numéro, du montant et de la date en cours…";
-                try {
-                    await receiptPreview.decode();
-                    const { recognizeReceiptImage } = await import("./receipt-ocr.js");
-                    const scan = await recognizeReceiptImage(receiptPreview);
-                    const detectedTicket = scan.ticketNumber || null;
-                    const typedTicket = receiptTicketNumber.value.trim();
-                    if (detectedTicket && !typedTicket) receiptTicketNumber.value = detectedTicket;
-                    const normalize = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-                    const ticketMismatch = Boolean(detectedTicket && typedTicket && normalize(detectedTicket) !== normalize(typedTicket));
-                    receiptOcrTicket.textContent = detectedTicket
-                        ? detectedTicket + (ticketMismatch ? " · différent du numéro saisi" : "")
-                        : "Non détecté — saisie manuelle nécessaire";
-                    receiptOcrAmount.textContent = scan.amountCfa == null
-                        ? "Non détecté"
-                        : scan.amountCfa.toLocaleString("fr-FR") + " F CFA" +
-                          (scan.amountCfa < 4000 ? " · inférieur au minimum" : " · minimum atteint");
-                    receiptOcrDate.textContent = scan.date || "Non détectée";
-                    const confidenceLabel = "Fiabilité indicative : " + scan.confidence + " %.";
-                    const warnings = [];
-                    if (ticketMismatch) warnings.push("Le numéro lu diffère du numéro saisi.");
-                    if (scan.amountCfa != null && scan.amountCfa < 4000) warnings.push("Le montant lu est inférieur à 4 000 F CFA.");
-                    if (scan.amountCfa == null) warnings.push("Le montant n'a pas pu être lu.");
-                    if (!scan.date) warnings.push("La date n'a pas pu être lue.");
-                    if (scan.confidence < 45) warnings.push("La lecture est incertaine.");
-                    receiptOcrStatus.textContent = warnings.length
-                        ? confidenceLabel + " " + warnings.join(" ")
-                        : confidenceLabel + " Vérifiez les champs avant l'envoi.";
-                } catch (ocrError) {
-                    console.warn("Lecture OCR du reçu impossible:", ocrError?.message || ocrError);
-                    receiptOcrStatus.textContent = "Lecture automatique indisponible. Saisissez le numéro manuellement ; le reçu sera contrôlé par l'équipe.";
-                    receiptOcrTicket.textContent = "Non détecté";
-                    receiptOcrAmount.textContent = "Non détecté";
-                    receiptOcrDate.textContent = "Non détectée";
-                }
-                setRegistrationStatus("Photo ajoutée. Vérifiez le numéro détecté, le montant et la date avant l'envoi.", true);
-            } catch (error) {
-                clearReceiptSelection();
-                setRegistrationStatus(error.message || "Impossible de préparer cette photo.");
-            } finally {
-                receiptCameraButton.disabled = false;
-                receiptUploadButton.disabled = false;
-                registrationSubmit.disabled = false;
-            }
-        }
-
-        receiptCameraButton.addEventListener('click', () => receiptCameraInput.click());
-        receiptUploadButton.addEventListener('click', () => receiptUploadInput.click());
-        receiptCameraInput.addEventListener('change', () => handleReceiptFile(receiptCameraInput.files?.[0]));
-        receiptUploadInput.addEventListener('change', () => handleReceiptFile(receiptUploadInput.files?.[0]));
-        receiptRemoveButton.addEventListener('click', () => {
-            clearReceiptSelection();
-            setRegistrationStatus("Ajoutez une photo lisible du reçu pour continuer.");
-        });
         refreshAccessButton.addEventListener('click', initializePlayerAccess);
 
         async function initializePlayerAccess() {
@@ -997,15 +841,15 @@ updateHubLogo();
                         const reserved = Number(session.reservedReceipts || 0) > 0;
                         showPendingReceipt(
                             reserved
-                                ? "Un tour est déjà réservé avec votre reçu. S'il a été interrompu, actualisez après l'expiration de la réservation."
-                                : "Votre reçu a bien été reçu. L'équipe EL PATRÓN vérifie le numéro, le montant et la date. Votre tour sera débloqué après validation."
+                                ? "Un tour est déjà réservé avec votre ticket. S'il a été interrompu, actualisez après l'expiration de la réservation."
+                                : "Votre numéro de ticket a bien été enregistré. L'équipe EL PATRÓN le vérifie dans le système de caisse ; votre tour sera débloqué après validation."
                         );
                         return;
                     }
 
                     showReceiptForm(
                         Number(session.rejectedReceipts || 0) > 0
-                            ? "Le reçu précédent n'a pas été accepté. Vérifiez le numéro et envoyez une photo plus nette."
+                            ? "Le ticket précédent n'a pas été accepté. Saisissez un autre numéro de ticket valide."
                             : ""
                     );
                     return;
@@ -1024,12 +868,6 @@ updateHubLogo();
             setRegistrationStatus('');
             if (!registrationForm.reportValidity()) return;
 
-            if (!selectedReceiptDataUrl) {
-                setRegistrationStatus("Ajoutez obligatoirement une photo du reçu d'achat.");
-                receiptCameraButton.focus();
-                return;
-            }
-
             const formData = new FormData(registrationForm);
             const payload = {
                 firstName: formData.get('firstName'),
@@ -1039,14 +877,11 @@ updateHubLogo();
                 receiptTicketNumber: receiptTicketNumber.value,
                 privacyConsent: document.getElementById('privacyConsent').checked,
                 marketingConsent: document.getElementById('marketingConsent').checked,
-                website: formData.get('website'),
-                receiptDataUrl: selectedReceiptDataUrl
+                website: formData.get('website')
             };
 
             registrationSubmit.disabled = true;
-            receiptCameraButton.disabled = true;
-            receiptUploadButton.disabled = true;
-            registrationSubmit.innerHTML = '<span>⌛</span> Envoi du reçu…';
+            registrationSubmit.innerHTML = '<span>⌛</span> Vérification du ticket…';
             try {
                 const response = await fetch('/api/participants', {
                     method: 'POST',
@@ -1055,17 +890,14 @@ updateHubLogo();
                     body: JSON.stringify(payload)
                 });
                 const result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Envoi du reçu impossible.");
-                clearReceiptSelection();
-                setRegistrationStatus(result.message || "Reçu envoyé pour vérification.", true);
-                showPendingReceipt(result.message || "Votre reçu est en attente de vérification par l'équipe EL PATRÓN.");
+                if (!response.ok) throw new Error(result.error || "Enregistrement du ticket impossible.");
+                setRegistrationStatus(result.message || "Ticket envoyé pour vérification.", true);
+                showPendingReceipt(result.message || "Votre numéro de ticket est en attente de validation par l'équipe EL PATRÓN.");
             } catch (error) {
                 setRegistrationStatus(error.message || 'Une erreur est survenue. Réessayez.');
             } finally {
                 registrationSubmit.disabled = false;
-                receiptCameraButton.disabled = false;
-                receiptUploadButton.disabled = false;
-                registrationSubmit.innerHTML = '<span>🎯</span> Envoyer le reçu';
+                registrationSubmit.innerHTML = '<span>🎯</span> Valider mon ticket';
             }
         });
 
