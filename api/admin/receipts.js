@@ -28,7 +28,7 @@ export default async function handler(req, res) {
       const receiptId = String(body.receiptId || "");
       const decision = String(body.decision || "");
       if (!/^[0-9a-f-]{36}$/i.test(receiptId) || !["approve", "reject"].includes(decision)) {
-        return json(res, 400, { error: "Décision ou reçu invalide." });
+        return json(res, 400, { error: "Décision ou ticket invalide." });
       }
 
       const status = decision === "approve" ? "approved" : "rejected";
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
         RETURNING id, ticket_number
       `;
       if (!rows.length) {
-        return json(res, 409, { error: "Ce reçu a déjà été traité ou n'est plus en attente." });
+        return json(res, 409, { error: "Ce ticket a déjà été traité ou n'est plus en attente." });
       }
       return json(res, 200, {
         ok: true, receiptId: rows[0].id,
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
 
     return methodNotAllowed(res, ["GET", "POST"]);
   } catch (error) {
-    console.error("Erreur validation des reçus EL PATRÓN:", error?.message || "Erreur inconnue");
-    return json(res, 500, { error: "Impossible de traiter les reçus pour le moment." });
+    console.error("Erreur validation des tickets EL PATRÓN:", error?.message || "Erreur inconnue");
+    return json(res, 500, { error: "Impossible de traiter les tickets pour le moment." });
   }
 }
